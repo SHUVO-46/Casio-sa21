@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SA-21 Style Virtual Keyboard</title>
+
+<style>
+/* ===== তোমার দেওয়া CSS (slightly trimmed, unchanged feel) ===== */
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;}
+body{
+  font-family:Arial,sans-serif;
+  background:linear-gradient(135deg,#1a1a2e,#16213e);
+  color:#fff;min-height:100vh
+}
+.app-container{max-width:1200px;margin:auto;padding:10px}
+.header{
+  background:linear-gradient(180deg,#2d2d2d,#1a1a1a);
+  border-radius:15px;padding:15px;margin-bottom:15px;
+  border:2px solid #444
+}
+.header h1{text-align:center;color:#ff6b6b;letter-spacing:2px}
+.display-screen{
+  background:#001a00;border:3px solid #333;border-radius:10px;
+  padding:12px;color:#00ff00;font-family:Courier New,monospace;
+  margin-top:10px
+}
+.voice-display{color:#00ffff;font-weight:bold}
+.controls-panel{
+  background:#2a2a2a;border-radius:15px;padding:15px;margin-bottom:15px;
+  border:2px solid #444
+}
+.voice-selector{display:flex;gap:10px;align-items:center}
+.voice-btn{
+  background:#ff6b6b;border:none;color:#fff;padding:10px 15px;
+  border-radius:8px;font-weight:bold
+}
+.keyboard-container{
+  background:#2a2a2a;border-radius:15px;padding:15px;
+  overflow-x:auto;border:2px solid #444
+}
+.keyboard{display:flex;position:relative;min-width:900px;height:180px}
+.white-key{
+  width:45px;height:180px;background:#fff;border:1px solid #999;
+}
+.white-key.active{background:#ccc}
+.black-key{
+  width:30px;height:110px;background:#000;position:absolute;top:0;z-index:5
+}
+.black-key.active{background:#222}
+.footer{text-align:center;color:#777;margin-top:10px}
+</style>
+</head>
+
+<body>
+<div class="app-container">
+
+<div class="header">
+  <h1>SA-21 STYLE KEYBOARD</h1>
+  <div class="display-screen">
+    <div class="voice-display" id="voiceText">VOICE 37 : MUTE GUITAR</div>
+    <div>POLY: 4-NOTE | DIGITAL</div>
+  </div>
+</div>
+
+<div class="controls-panel">
+  <div class="voice-selector">
+    <button class="voice-btn" onclick="prevTone()">−</button>
+    <input id="toneInput" value="37" readonly>
+    <button class="voice-btn" onclick="nextTone()">+</button>
+  </div>
+  <br>
+  <label>VOLUME</label>
+  <input type="range" min="0" max="1" step="0.01" value="0.6" oninput="setVolume(this.value)">
+  <br><br>
+  <label>TEMPO</label>
+  <input type="range" min="60" max="180" value="120" oninput="tempo=this.value">
+  <br><br>
+  <button class="voice-btn" onclick="startRhythm()">▶ RHYTHM</button>
+  <button class="voice-btn" onclick="stopRhythm()">■ STOP</button>
+</div>
+
+<div class="keyboard-container">
+  <div class="keyboard" id="keyboard"></div>
+</div>
+
+<div class="footer">Personal SA-21 Inspired Project</div>
+
+</div>
+
+<script>
+/* ===== AUDIO ENGINE ===== */
+const AudioContext = window.AudioContext || window.webkitAudioContext;
+const ctx = new AudioContext();
+const gain = ctx.createGain();
+gain.connect(ctx.destination);
+gain.gain.value = 0.6;
+
+function beep(freq){
+  const o = ctx.createOscillator();
+  o.type = currentTone==37 ? "square" : "sine";
+  o.frequency.value = freq;
+  o.connect(gain);
+  o.start();
+  o.stop(ctx.currentTime + 0.25);
+  return o;
+}
+
+/* ===== POLYPHONY ===== */
+const MAX_POLY = 4;
+let active = [];
+
+/* ===== TONES ===== */
+let currentTone = 37;
+const toneNames = {
+  0:"Piano",28:"Chorus",30:"Strings",35:"E.Guitar",
+  36:"Jazz Guitar",37:"Mute Guitar",56:"Synth Lead"
+};
+
+function updateTone(){
+  document.getElementById("toneInput").value=currentTone;
+  document.getElementById("voiceText").innerText=
+    `VOICE ${currentTone.toString().padStart(2,"0")} : ${toneNames[currentTone]||"Tone"}`;
+}
+function prevTone(){currentTone=(currentTone+99)%100;updateTone()}
+function nextTone(){currentTone=(currentTone+1)%100;updateTone()}
+
+/* ===== KEYBOARD ===== */
+const keyboard=document.getElementById("keyboard");
+const baseFreq=261.63;
+
+for(let i=0;i<32;i++){
+  const w=document.createElement("div");
+  w.className="white-key";
+  w.dataset.freq=baseFreq*Math.pow(2,i/12);
+  keyboard.appendChild(w);
+
+  if(![2,6,9,13,16,20,23,27].includes(i)){
+    const b=document.createElement("div");
+    b.className="black-key";
+    b.style.left=(i*45+30)+"px";
+    b.dataset.freq=baseFreq*Math.pow(2,(i+0.5)/12);
+    keyboard.appendChild(b);
+  }
+}
+
+function playKey(el){
+  if(active.length>=MAX_POLY) active.shift().stop();
+  const o=beep(el.dataset.freq);
+  active.push(o);
+  el.classList.add("active");
+  setTimeout(()=>el.classList.remove("active"),200);
+}
+
+document.querySelectorAll(".white-key,.black-key").forEach(k=>{
+  k.addEventListener("touchstart",e=>{e.preventDefault();playKey(k)});
+  k.addEventListener("mousedown",()=>playKey(k));
+});
+
+/* ===== RHYTHM ===== */
+let rhythm=null,tempo=120;
+function startRhythm(){
+  stopRhythm();
+  rhythm=setInterval(()=>beep(110),60000/tempo);
+}
+function stopRhythm(){
+  if(rhythm) clearInterval(rhythm);
+}
+
+/* ===== VOLUME ===== */
+function setVolume(v){gain.gain.value=v}
+</script>
+
+</body>
+</html>
